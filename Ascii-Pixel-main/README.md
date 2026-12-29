@@ -47,6 +47,7 @@ streamlit run Ascii-Pixel-main/app.py
 The original desktop players are also available:
 
 ```bash
+python -m pip install -r Ascii-Pixel-main/requirements-desktop.txt
 python Ascii-Pixel-main/colour_eye.py
 python Ascii-Pixel-main/eye.py
 ```
