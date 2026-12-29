@@ -37,12 +37,25 @@
 - NumPy
 - Pygame
 
-### 🚀 Run Locally
+### 🚀 Run the Web App Locally
 
 ```bash
-python -m pip install -r requirements.txt
-python Ascii-Pixel-main/colour_eye.py
+python -m pip install -r Ascii-Pixel-main/requirements.txt
+streamlit run Ascii-Pixel-main/app.py
 ```
+
+The original desktop players are also available:
+
+```bash
+python Ascii-Pixel-main/colour_eye.py
+python Ascii-Pixel-main/eye.py
+```
+
+### ☁️ Deploy to Streamlit Community Cloud
+
+1. Push this repository to GitHub.
+2. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with GitHub.
+3. Create an app from `VijayaGajula/ASII-eyes`, branch `main`, with the app file path `Ascii-Pixel-main/app.py`.
 
 ---
 
