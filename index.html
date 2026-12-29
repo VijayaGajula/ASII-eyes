@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d16">
+  <title>Ascii-Pixel — Colorful ASCII Video</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", sans-serif;
+      background: #090d16;
+      color: #e8edf7;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 50% -20%, #172c48 0, transparent 55%),
+        #090d16;
+    }
+
+    main {
+      width: min(100% - 32px, 1000px);
+      margin: 0 auto;
+      padding: 64px 0 48px;
+    }
+
+    header {
+      margin-bottom: 28px;
+      text-align: center;
+    }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: #57e6d0;
+      font: 600 12px/1.4 "Consolas", monospace;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 6vw, 54px);
+      letter-spacing: -0.05em;
+    }
+
+    .subtitle {
+      margin: 12px 0 0;
+      color: #9ba9bc;
+      font-size: 16px;
+    }
+
+    .player {
+      overflow: hidden;
+      border: 1px solid #263449;
+      border-radius: 18px;
+      background: #05070b;
+      box-shadow: 0 24px 80px #0008;
+    }
+
+    .screen {
+      display: grid;
+      min-height: 280px;
+      place-items: center;
+      padding: clamp(12px, 3vw, 28px);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+    }
+
+    .placeholder {
+      color: #8290a5;
+      font: 14px/1.5 "Consolas", monospace;
+      text-align: center;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 20px;
+      border-top: 1px solid #263449;
+      background: #0e1420;
+    }
+
+    button {
+      flex: 0 0 auto;
+      min-width: 112px;
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: #57e6d0;
+      color: #07110f;
+      cursor: pointer;
+      font: 700 14px "Segoe UI", sans-serif;
+    }
+
+    button:disabled {
+      cursor: wait;
+      opacity: 0.65;
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 3px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #57e6d0;
+    }
+
+    .time {
+      flex: 0 0 auto;
+      color: #9ba9bc;
+      font: 12px "Consolas", monospace;
+      white-space: nowrap;
+    }
+
+    .hint {
+      margin: 14px 4px 0;
+      color: #8190a5;
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 520px) {
+      main {
+        padding-top: 40px;
+      }
+
+      .screen {
+        min-height: 200px;
+      }
+
+      .controls {
+        gap: 10px;
+        padding: 12px;
+      }
+
+      button {
+        min-width: 90px;
+        padding: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Pixels to characters</p>
+      <h1>Ascii-Pixel</h1>
+      <p class="subtitle">A colorful ASCII video player, rendered right in your browser.</p>
+    </header>
+
+    <section class="player" aria-label="ASCII video player">
+      <div class="screen">
+        <canvas id="ascii" role="img" aria-label="Colorful ASCII animation"></canvas>
+        <p class="placeholder" id="status" role="status">Loading video…</p>
+      </div>
+      <div class="controls">
+        <button id="play" type="button" disabled>Loading…</button>
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek video" disabled>
+        <span class="time" id="time">0:00 / 0:00</span>
+      </div>
+    </section>
+    <p class="hint">The animation runs locally in your browser. Use the slider to seek through the video.</p>
+    <video id="source" src="./Ascii-Pixel-main/eye.mp4" preload="metadata" playsinline muted hidden></video>
+  </main>
+
+  <script>
+    const video = document.querySelector("#source");
+    const output = document.querySelector("#ascii");
+    const status = document.querySelector("#status");
+    const playButton = document.querySelector("#play");
+    const seekBar = document.querySelector("#seek");
+    const timeLabel = document.querySelector("#time");
+    const chars = " .:-=+*#%@";
+    const columns = 110;
+    const fontSize = 10;
+    const cellHeight = fontSize * 1.25;
+    const buffer = document.createElement("canvas");
+    const bufferContext = buffer.getContext("2d", { willReadFrequently: true });
+    const context = output.getContext("2d");
+    let cellWidth = fontSize * 0.6;
+    let isSeeking = false;
+
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds)) return "0:00";
+      const minutes = Math.floor(seconds / 60);
+      const remaining = Math.floor(seconds % 60).toString().padStart(2, "0");
+      return `${minutes}:${remaining}`;
+    }
+
+    function updateTime() {
+      timeLabel.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)}`;
+      if (!isSeeking && Number.isFinite(video.duration) && video.duration > 0) {
+        seekBar.value = String(Math.round(video.currentTime / video.duration * 1000));
+      }
+    }
+
+    function drawFrame() {
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.videoWidth === 0) return;
+
+      const rows = Math.max(1, Math.round(columns * video.videoHeight / video.videoWidth * cellWidth / cellHeight));
+      buffer.width = columns;
+      buffer.height = rows;
+      bufferContext.drawImage(video, 0, 0, columns, rows);
+      const pixels = bufferContext.getImageData(0, 0, columns, rows).data;
+
+      output.width = Math.round(columns * cellWidth);
+      output.height = Math.round(rows * cellHeight);
+      context.fillStyle = "#05070b";
+      context.fillRect(0, 0, output.width, output.height);
+      context.font = `bold ${fontSize}px Consolas, monospace`;
+      context.textBaseline = "top";
+
+      for (let y = 0; y < rows; y += 1) {
+        for (let x = 0; x < columns; x += 1) {
+          const offset = (y * columns + x) * 4;
+          const red = pixels[offset];
+          const green = pixels[offset + 1];
+          const blue = pixels[offset + 2];
+          const brightness = 0.299 * red + 0.587 * green + 0.114 * blue;
+          const char = chars[Math.floor(brightness / 256 * chars.length)];
+          if (char !== " ") {
+            context.fillStyle = `rgb(${red} ${green} ${blue})`;
+            context.fillText(char, x * cellWidth, y * cellHeight);
+          }
+        }
+      }
+    }
+
+    function scheduleFrame() {
+      if (video.paused || video.ended) return;
+      if (typeof video.requestVideoFrameCallback === "function") {
+        video.requestVideoFrameCallback(renderFrame);
+      } else {
+        requestAnimationFrame(renderFrame);
+      }
+    }
+
+    function renderFrame() {
+      drawFrame();
+      updateTime();
+      scheduleFrame();
+    }
+
+    video.addEventListener("loadedmetadata", () => {
+      const measureContext = output.getContext("2d");
+      measureContext.font = `bold ${fontSize}px Consolas, monospace`;
+      cellWidth = measureContext.measureText("A").width;
+      seekBar.disabled = false;
+      status.hidden = true;
+      drawFrame();
+      updateTime();
+    });
+
+    video.addEventListener("error", () => {
+      status.textContent = "Could not load the video. Please try again later.";
+      playButton.disabled = true;
+      playButton.textContent = "Unavailable";
+    });
+
+    video.addEventListener("play", () => {
+      playButton.textContent = "Pause";
+      scheduleFrame();
+    });
+
+    video.addEventListener("pause", () => {
+      playButton.textContent = "Play";
+      drawFrame();
+      updateTime();
+    });
+
+    video.addEventListener("ended", () => {
+      playButton.textContent = "Replay";
+      updateTime();
+    });
+
+    video.addEventListener("timeupdate", updateTime);
+
+    playButton.addEventListener("click", async () => {
+      if (video.paused || video.ended) {
+        try {
+          if (video.ended) video.currentTime = 0;
+          await video.play();
+        } catch (error) {
+          status.hidden = false;
+          status.textContent = "Playback could not start. Please try again.";
+          console.error("Video playback failed:", error);
+        }
+      } else {
+        video.pause();
+      }
+    });
+
+    seekBar.addEventListener("input", () => {
+      isSeeking = true;
+      if (Number.isFinite(video.duration)) {
+        const position = Number(seekBar.value) / 1000 * video.duration;
+        timeLabel.textContent = `${formatTime(position)} / ${formatTime(video.duration)}`;
+      }
+    });
+
+    seekBar.addEventListener("change", () => {
+      if (Number.isFinite(video.duration)) {
+        video.currentTime = Number(seekBar.value) / 1000 * video.duration;
+      }
+      isSeeking = false;
+      drawFrame();
+      updateTime();
+    });
+
+    video.addEventListener("canplay", () => {
+      playButton.disabled = false;
+      playButton.textContent = "Play";
+      drawFrame();
+    }, { once: true });
+  </script>
+</body>
+</html>
